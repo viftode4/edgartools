@@ -1,0 +1,23 @@
+name: ci-2140
+on:
+  push:
+    branches: [ci-2140-fix, ci-2140-base]
+jobs:
+  suite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install and run full suite
+        env:
+          EDGAR_IDENTITY: "SLIME test prwatch@iftodo.ai"
+        run: |
+          pip install -q -e ".[ai]" "lxml!=6.2.1" pytest pytest-env pytest-xdist pytest-asyncio pytest-retry pytest-mock pytest-vcr "vcrpy>=8.3.0,<9" freezegun==1.5.1 filelock tqdm responses
+          pytest -q -rf -p no:cacheprovider tests/ 2>&1 | tee /tmp/suite.log | grep -E "^FAILED|^ERROR|passed|failed" || true
+          echo "--- summary"
+          grep -E "^FAILED|^ERROR" /tmp/suite.log | sort > /tmp/failed.txt; wc -l < /tmp/failed.txt
+          tail -3 /tmp/suite.log
+          cat /tmp/failed.txt
