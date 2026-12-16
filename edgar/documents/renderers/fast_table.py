@@ -522,7 +522,13 @@ class FastTableRenderer:
         # separate values, and joining them runs them together (edgartools#2140,
         # a FCX table where a lone "%" in the left column pulled the gold figure
         # into the Grasberg column). The "$" and suffix rules above still apply.
-        if not both_filled and total_count > 0 and empty_left_count / total_count >= 0.7:
+        # Narrow form (edgartools#2140): only when the left column's content is
+        # itself suffix affixes ("%" or ")") that belong to a figure on their
+        # left. Joining them to the figure on the right is what ran values together.
+        left_content = [str(row[left_idx]).strip() for row in rows
+                        if left_idx < len(row) and str(row[left_idx]).strip()]
+        left_is_affix_only = bool(left_content) and all(c in _SUFFIX_AFFIXES for c in left_content)
+        if not (both_filled and left_is_affix_only) and total_count > 0 and empty_left_count / total_count >= 0.7:
             return True
 
         return False
