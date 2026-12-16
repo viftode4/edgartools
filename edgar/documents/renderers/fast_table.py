@@ -506,6 +506,7 @@ class FastTableRenderer:
 
         # Check for other merge patterns (e.g., empty left column with content right column)
         empty_left_count = 0
+        both_filled = False
         for row in rows:
             if left_idx < len(row) and right_idx < len(row):
                 left_cell = str(row[left_idx]).strip()
@@ -513,9 +514,15 @@ class FastTableRenderer:
 
                 if not left_cell and right_cell:
                     empty_left_count += 1
+                elif left_cell and right_cell:
+                    both_filled = True
 
-        # If left column is mostly empty, consider merging
-        if total_count > 0 and empty_left_count / total_count >= 0.7:
+        # If left column is mostly empty, consider merging. Not when some row
+        # already carries a figure in each column: then the two columns hold
+        # separate values, and joining them runs them together (edgartools#2140,
+        # a FCX table where a lone "%" in the left column pulled the gold figure
+        # into the Grasberg column). The "$" and suffix rules above still apply.
+        if not both_filled and total_count > 0 and empty_left_count / total_count >= 0.7:
             return True
 
         return False
