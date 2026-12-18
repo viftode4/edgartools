@@ -28,7 +28,7 @@ class TestIssue575CashOrdering:
         """Get IESC 10-K XBRL for testing."""
         from edgar import Company
         company = Company("IESC")
-        filing = company.get_filings(form="10-K").latest()
+        filing = company.get_filings(form="10-K", amendments=False).latest()
         return filing.xbrl()
 
     @pytest.mark.network
