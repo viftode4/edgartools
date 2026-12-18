@@ -6,6 +6,11 @@ import pytest
 from edgar import Company, httpclient
 from edgar._filings import Filing, get_filings
 
+# Import edgar.funds before any test runs freeze_time. Its pydantic models are
+# class-built on first import, and freezegun's FakeDatetime breaks that build
+# (issue #2160). Lazy top-level names like edgar.is_start_of_quarter trigger it.
+import edgar.funds  # noqa: E402,F401
+
 logger = logging.getLogger(__name__)
 
 # Must run before any cassette is loaded. vcrpy deserializes cassettes with
