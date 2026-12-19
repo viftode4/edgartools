@@ -20,6 +20,21 @@ from edgar.richtools import *
 from edgar.settings import ask_for_identity, get_identity, set_identity
 
 
+def _resolve_lazy_exports():
+    # freezegun reads every attribute of every loaded module the first time it
+    # freezes time. edgar's lazy exports import their modules on that read, so
+    # the first freeze_time in a process imported them under the fake clock and
+    # pydantic failed on FakeDatetime. Resolve them here, before any test freezes time.
+    for name in dir(edgar):
+        try:
+            getattr(edgar, name)
+        except AttributeError:
+            pass
+
+
+_resolve_lazy_exports()
+
+
 def client_headers():
     return get_http_params()["headers"]
 
