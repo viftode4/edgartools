@@ -2569,12 +2569,20 @@ def _body_cells(rows) -> List[Tuple[Optional[str], int, List[Tuple[int, int, str
     "-" or "N/A" placeholder included. Both header paths read value positions from here, so
     they agree on whether a phrase has a value under it (GH #2082).
 
-    A rowspan from the row above is not followed: the data rows are aligned to the header
-    without it, and following it here alone would make the two disagree again."""
+    A label cell with rowspan="N" also labels the rows under it (GH #2186): a row of values
+    alone takes that label, and its columns start after the label's, so the row is kept rather
+    than dropped. Both header paths read the same positions, so they still agree."""
     out = []
-    for row in rows:
+    span = None  # (label, grid column where the label ends, rows it still covers)
+    for idx, row in enumerate(rows):
         label, label_end, values = None, 0, []
+        new_span = None
+        first = next((c.content.strip() for c in row.cells if c.content.strip()), '')
+        carried = bool(span and span[2] > 0 and first and _is_numeric_or_currency(first))
         col = 0
+        if carried:
+            label, label_end = span[0], span[1]
+            col = label_end
         for cell in row.cells:
             text = cell.content.strip()
             start, col = col, col + max(cell.colspan or 1, 1)
@@ -2582,8 +2590,13 @@ def _body_cells(rows) -> List[Tuple[Optional[str], int, List[Tuple[int, int, str
                 continue
             if label is None and not _is_numeric_or_currency(text):
                 label, label_end = text, col
+                # Never cover more rows than the table has (a bogus rowspan must not label the rest)
+                covered = min(cell.rowspan or 1, len(rows) - idx)
+                if covered > 1:
+                    new_span = (text, col, covered - 1)
             else:
                 values.append((start, col, text))
+        span = (span[0], span[1], span[2] - 1) if carried else new_span
         out.append((label, label_end, values))
     return out
 
