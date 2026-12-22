@@ -235,6 +235,9 @@ def _classify_row_type(label: str, parent_context: str = '') -> RowType:
     the parent "Earnings per share:" is passed as parent_context for "Basic"/"Diluted".
     """
     label_lower = label.lower()
+    # "Shares used to compute basic net income per share" is a share count, not a per-share figure
+    if label_lower.startswith('shares used'):
+        return RowType.SHARES
     # Check the label itself first
     for row_type, patterns in _ROW_TYPE_PATTERNS.items():
         for pattern in patterns:
