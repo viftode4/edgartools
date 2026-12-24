@@ -1031,9 +1031,15 @@ def _declared_share_scale(table_node, context):
     for row in (getattr(table_node, 'rows', None) or [])[:3]:
         texts.extend(getattr(cell, 'content', '') for cell in getattr(row, 'cells', []))
     for text in [*texts, *reversed(context), *_preceding_text(table_node)]:
-        match = _SHARE_UNIT.search(text) if isinstance(text, str) else None
+        if not isinstance(text, str):
+            continue
+        match = _SHARE_UNIT.search(text)
         if match:
             return Scale.detect(f'in {match[1]}')
+        if _declared_table_units([text]) is not None:
+            # A dollar unit declaration that names no share unit governs this table (GH #2225):
+            # a share unit stated in a table further up belongs to that table.
+            return None
     return None
 
 
