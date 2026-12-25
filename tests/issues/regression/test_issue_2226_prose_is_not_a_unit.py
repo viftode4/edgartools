@@ -61,3 +61,25 @@ def test_unit_declared_beyond_the_reading_limit_is_not_used():
                           'Notes to the statements. ' * 60, 'Notes to the statements.'])
     df = pd.DataFrame({'2025': [1234.0]}, index=['Revenues'])
     assert _detect_table_scale(table, df, Scale.UNITS) == Scale.UNITS
+
+
+def test_bare_unit_line_under_the_rows_scales_the_table():
+    # A unit line with no parentheses below the rows ("Dollars in millions except per share data.")
+    # is read by the last-resort footer step; a long note paragraph is not.
+    from types import SimpleNamespace as Node
+
+    import pandas as pd
+
+    from edgar.earnings import _detect_table_scale
+
+    def table_with_after(after_texts):
+        table = Node(caption=None, headers=[], footer=[], rows=[], children=[], parent=None)
+        kids = [table] + [Node(content=t, children=[], parent=None) for t in after_texts]
+        parent = Node(children=kids, parent=None)
+        for kid in kids:
+            kid.parent = parent
+        return table
+
+    df = pd.DataFrame({'2025': [1.0]}, index=['Revenue'])
+    assert _detect_table_scale(table_with_after(['Dollars in millions except per share data.']), df, Scale.UNITS) == Scale.MILLIONS
+    assert _detect_table_scale(table_with_after(['See accompanying notes.']), df, Scale.UNITS) == Scale.UNITS

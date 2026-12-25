@@ -2708,6 +2708,12 @@ def _detect_table_scale(table_node, df: pd.DataFrame, default_scale: Scale,
         declaration = _declared_table_units([text])
         if declaration and declaration[2] is not None:
             return declaration[2]
+        # A bare unit line under the rows ("Dollars in millions except per share data.") has no
+        # parentheses, so no declaration matches it. Short text only: a note paragraph is prose.
+        if len(text) <= 200:
+            scale = _amount_scale(text)
+            if scale != Scale.UNITS:
+                return scale
 
     return _plausible_inherited_scale(df, default_scale, declared_scales, row_types)
 
