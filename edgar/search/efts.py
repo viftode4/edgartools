@@ -470,9 +470,32 @@ def _fetch_page(params: dict, offset: int = 0, limit: int = 100):
         if len(results) >= limit:
             break
 
+    _check_items_returned(results, request_params.get("items"))
+
     aggregations = _parse_aggregations(data.get("aggregations", {}))
 
     return results, total, aggregations
+
+
+def _check_items_returned(results: list, items_param) -> None:
+    """Raise when SEC returned a filing for an 8-K item that was not asked for.
+
+    EFTS sometimes ignores the ``items`` parameter and answers with another
+    item's filings (issue #2207). Silently dropping those would hide the
+    problem, so the page is refused instead. Filings with no item list are
+    not judged: there is nothing to compare them against.
+    """
+    if not items_param:
+        return
+    wanted = set(items_param.split(","))
+    for result in results:
+        if result.items and not wanted & set(result.items):
+            raise TransportError(
+                f"SEC full-text search returned {result.form} filing {result.accession_number} "
+                f"with items {', '.join(result.items)} for a request for items "
+                f"{', '.join(sorted(wanted))}. The SEC answered for a different item; "
+                "no results were kept."
+            )
 
 
 def _efts_payload(data: dict, params: dict) -> dict:
