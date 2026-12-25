@@ -332,11 +332,15 @@ class FactQuery:
         Get facts as of a specific date (point-in-time).
 
         Args:
-            as_of_date: Date to get facts as of
+            as_of_date: Date to get facts as of, as a date or an ISO string ("2019-05-07")
 
         Returns:
             Self for method chaining
         """
+        if isinstance(as_of_date, str):
+            as_of_date = date.fromisoformat(as_of_date)
+        elif isinstance(as_of_date, datetime):
+            as_of_date = as_of_date.date()
         self._filters.append(
             lambda f: f.filing_date and f.filing_date <= as_of_date
         )
