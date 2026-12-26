@@ -98,18 +98,21 @@ def test_mcd_balance_sheet_takes_the_date_beside_its_year(mcd_facts, value, peri
 
 
 def test_mcd_only_the_change_columns_keep_no_period(mcd, mcd_facts):
-    # No fact added or lost, statement by statement
+    # Statement by statement. The 28 empty cells are no longer facts (GH #2214): 4 income
+    # statement and 24 unknown, which were 108 and 70.
     assert mcd_facts["source_statement"].value_counts().to_dict() == {
-        "income_statement": 108, "unknown": 70, "cash_flow": 40, "balance_sheet": 30}
+        "income_statement": 104, "unknown": 46, "cash_flow": 40, "balance_sheet": 30}
     core = mcd_facts[mcd_facts["source_statement"].isin(["income_statement", "cash_flow"])]
     undated = core[core["period_type"].isna()]
-    assert len(undated) == 16  # was 132
+    assert len(undated) == 12  # was 132
 
-    # The 16 are the summary table's four "Inc/ (Dec)" columns, one fact per row and column
+    # The 12 are the summary table's four "Inc/ (Dec)" columns, one fact per row and column
+    # that has a figure (four empty cells give no fact)
     summary = next(t for t in mcd.financial_tables if "Quarters Ended December 31, - Inc/ (Dec)" in t.dataframe.columns)
     undated_columns = [c for c in summary.dataframe.columns if _parse_period_header(str(c))["period_type"] is None]
     assert len(undated_columns) == 4 and all("Inc/ (Dec)" in c for c in undated_columns)
-    assert undated["label"].value_counts().to_dict() == {label: 4 for label in summary.dataframe.index}
+    assert undated["label"].value_counts().to_dict() == {
+        "Operating income": 4, "Net income": 3, "Earnings per share-diluted": 3, "Revenues": 2}
 
 
 # --- shape 3: the phrase beside the years -----------------------------------------------

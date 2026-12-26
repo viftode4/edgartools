@@ -1666,7 +1666,8 @@ class FinancialTable:
                         numeric_val = float(raw_val)
                     except (ValueError, TypeError):
                         pass
-                if numeric_val is None:
+                # An empty cell is NaN in a float column and has no fact (GH #2214)
+                if numeric_val is None or numeric_val != numeric_val:
                     continue
 
                 # AMOUNT rows take the table scale; SHARES rows only a stated share unit (GH #2179)
