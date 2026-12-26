@@ -28,6 +28,12 @@ def test_share_unit_does_not_scale_dollars():
     assert _amount_scale('Dollars and shares in millions') == Scale.MILLIONS
 
 
+def test_share_only_unit_line_sets_no_scale():
+    # Gaiam's '(unaudited, shares in millions)': a share unit alone must not scale dollars
+    assert _amount_scale('(unaudited, shares in millions)') == Scale.UNITS
+    assert _amount_scale('shares in millions') == Scale.UNITS
+
+
 
 def _table_after(preceding_text_nodes):
     """A table whose parent holds the given text nodes right before it, as a parsed page would."""

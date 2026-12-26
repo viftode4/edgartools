@@ -983,6 +983,7 @@ def _declared_table_units(context):
 
 
 _SHARE_UNIT = re.compile(r'\bshares\s+in\s+(billions|millions|thousands)\b', re.I)
+_DOLLAR_WORD = re.compile(r'\$|\bdollars?\b|\bUS\$', re.I)
 
 
 # A unit phrase: 'in millions', '(thousands)'. A bare word in prose ('US$1 billion', '$10.7 million')
@@ -998,7 +999,14 @@ def _amount_scale(text):
     'US$1 billion' or 'a $10.7 million charge' sets no scale (GH #2226 follow-up: it had set
     BILLIONS and MILLIONS on a buyback notice and a note table).
     """
-    for candidate in (_SHARE_UNIT.sub(' ', text), text):
+    stripped = _SHARE_UNIT.sub(' ', text)
+    candidates = [stripped]
+    # 'Dollars and shares in millions' names the dollar unit in the share phrase's own
+    # sentence: fall back to the full text only when the rest names dollars. A share-only
+    # line such as '(unaudited, shares in millions)' sets no scale.
+    if stripped != text and _DOLLAR_WORD.search(stripped):
+        candidates.append(text)
+    for candidate in candidates:
         match = _UNIT_PHRASE.search(candidate)
         if match:
             return Scale.detect(f'in {(match[1] or match[2]).lower()}')
