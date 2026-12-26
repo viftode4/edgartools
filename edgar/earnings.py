@@ -2709,8 +2709,9 @@ def _detect_table_scale(table_node, df: pd.DataFrame, default_scale: Scale,
         if declaration and declaration[2] is not None:
             return declaration[2]
         # A bare unit line under the rows ("Dollars in millions except per share data.") has no
-        # parentheses, so no declaration matches it. Short text only: a note paragraph is prose.
-        if len(text) <= 200:
+        # parentheses, so no declaration matches it. Only one short sentence counts: a note
+        # paragraph ("Note 3. Segment data. ...") is prose that mentions a unit.
+        if len(text) <= 80 and text.strip().rstrip('.').count('.') == 0:
             scale = _amount_scale(text)
             if scale != Scale.UNITS:
                 return scale
