@@ -2,10 +2,12 @@
 
 GitHub Issue: https://github.com/dgunning/edgartools/issues/2226
 
-In Expedia's 8-K exhibit 99.1 the supplemental table "Gross Bookings" is read as
-units, because its unit line "($ in thousands, shares in millions, ...)" sits in a
-page header several containers above the table, outside the three-sibling window
-the scale detection reads. The nearest unit declaration before the table is used.
+Layout modelled on the Expedia supplemental table in IAC's exhibit 99.1 (accession
+0001104659-05-032034, July 2005). This test uses constructed markup, not the filing: the
+unit line "($ in thousands, shares in millions, ...)" sits in a page header several
+containers above the table, outside the three-sibling window the scale detection reads.
+The nearest unit declaration before the table is used. The real-markup check is
+test_issue_2226_expedia_gross_bookings.py.
 """
 
 from types import SimpleNamespace
