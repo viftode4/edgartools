@@ -41,7 +41,9 @@ logger = logging.getLogger(__name__)
 # Pre-compiled regex patterns for performance
 _QUARTER_PATTERN = re.compile(r'(Dec|Sep|Jun|Mar)\w*\s*\d+,?\s*(\d{4})')
 _YEAR_PATTERN = re.compile(r'\b(19|20)\d{2}\b')
-_CHANGE_COLUMN = re.compile(r'%|\bchange\b|\bchg\b|\bpercent\b|\bvs\b\.?', re.IGNORECASE)
+_CHANGE_COLUMN = re.compile(
+    r'%|\bchange\b|\bchg\b|\bpercent\b|\bvs\b\.?|\binc(?:rease)?\s*/\s*\(?\s*dec(?:rease)?\b',
+    re.IGNORECASE)
 
 
 def _is_change_column(label: str) -> bool:
@@ -1655,6 +1657,10 @@ class FinancialTable:
             for pos, idx_label in enumerate(df.index):
                 label = str(idx_label)
                 row_type = self.get_row_type(label, pos)
+                # Under an "Earnings per share" group, every figure is per share, whatever its row
+                # is called ("GAAP", "Non-GAAP"); the same labels name amounts in the other group
+                if row_type == RowType.AMOUNT and _per_share_column(col):
+                    row_type = RowType.PER_SHARE
 
                 raw_val = df.iloc[pos, col_pos]
                 # Skip non-numeric cells (headers, subtitles, NaN)
@@ -3176,6 +3182,46 @@ def _header_rows_in_body(table_node, label_end: int) -> list:
     return rows
 
 
+def _group_header_row(table_node, date_header_rows: List[int], span_header_rows: List[int]) -> Optional[int]:
+    """The body row of group names directly above the row of dates, or None (GH #2182).
+
+    McDonald's reconciliation tables print "Net Income | Earnings per share - diluted" between
+    the period phrase and the years, so each block of years sits under a group. The row is read
+    as a header row, and not as a data row labelled "Net Income", when it has at least two cells,
+    all of them words: no figure, no period, no scale caption, no change heading."""
+    if not date_header_rows:
+        return None
+    for i in range(min(date_header_rows) - 1, -1, -1):
+        if i in span_header_rows:
+            return None
+        texts = [c.content.strip() for c in table_node.rows[i].cells if c.content.strip()]
+        if not texts:
+            continue
+        if (len(texts) < 2 or len(set(texts)) < len(texts)
+                or any(_is_numeric_or_currency(t) or _names_period(t) or _is_scale_caption(t)
+                       or _is_change_column(t) or _YEAR_PATTERN.search(t) for t in texts)):
+            return None
+        # Stacked group rows (Deere: "EQUIPMENT | FINANCIAL" over "OPERATIONS | SERVICES | ...")
+        # are not one group name per column; leave them as they were read before
+        for j in range(i - 1, -1, -1):
+            above = [c.content.strip() for c in table_node.rows[j].cells if c.content.strip()]
+            if above:
+                if len(above) >= 2 and not any(_is_numeric_or_currency(t) for t in above):
+                    return None
+                break
+        return i
+    return None
+
+
+_PER_SHARE_GROUP = re.compile(r'\bper\s+(?:common\s+)?share\b|\beps\b', re.IGNORECASE)
+
+
+def _per_share_column(column) -> bool:
+    """Whether a column sits under a group of per-share figures ("... - Earnings per share -
+    diluted - 2024"), so its cells are per-share values whatever their row is called (GH #2182)."""
+    return bool(_PER_SHARE_GROUP.search(str(column)))
+
+
 def _body_cells(rows) -> List[Tuple[Optional[str], int, List[Tuple[int, int, str]]]]:
     """Each body row as (label, grid column where the label ends, value cells as (start, end,
     text)), columns counted by colspan from the row's own first cell. The label is the first
@@ -3379,10 +3425,12 @@ def _extract_clean_dataframe(table_node, fiscal_rows: bool = True) -> pd.DataFra
     header_texts = [[_header_text(c.content) for c in h if c.content.strip()]
                     for h in (table_node.headers or [])]
     body_cells = _body_cells(table_node.rows)
+    group_row = _group_header_row(table_node, date_header_rows, span_header_rows)
     for row_idx, row in enumerate(table_node.rows):
         cells = row.cells
         non_empty = [c for c in cells if c.content.strip()]
-        if not non_empty or row_idx in date_header_rows or row_idx in span_header_rows:
+        if (not non_empty or row_idx in date_header_rows or row_idx in span_header_rows
+                or row_idx == group_row):
             continue
 
         # Skip rows that only contain dates (already used as headers)
@@ -3449,7 +3497,8 @@ def _extract_clean_dataframe(table_node, fiscal_rows: bool = True) -> pd.DataFra
     header_rows = table_node.headers or [table_node.rows[i].cells for i in date_header_rows]
     if date_header_rows:
         spans = [row for row in table_node.headers if _is_span_row(row, dated=bare_years)]
-        header_rows = spans + [table_node.rows[i].cells for i in span_header_rows + date_header_rows]
+        group = [] if group_row is None else [group_row]
+        header_rows = spans + [table_node.rows[i].cells for i in span_header_rows + group + date_header_rows]
     if header_rows:
         label_end = max(set(label_ends), key=label_ends.count)
         if table_node.headers and not date_header_rows:
