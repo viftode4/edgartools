@@ -256,19 +256,35 @@ def test_proxy_votes_against_management():
     # Find votes against management
     dissent_votes = proxy_votes.against_management()
 
-    # KIM_LLC has at least one vote against management (ABSTAIN vs AGAINST recommendation)
+    # KIM_LLC has at least one vote against management (ABSTAIN with managementRecommendation AGAINST)
     # Check that we found some dissenting votes
     assert len(dissent_votes) >= 1
 
-    # Verify all returned votes actually have a mismatch
+    # Verify all returned votes are marked AGAINST in managementRecommendation
     for pt in dissent_votes:
-        has_mismatch = False
+        has_dissent = False
         for vr in pt.vote_records:
-            if vr.how_voted and vr.management_recommendation:
-                if vr.how_voted.upper() != vr.management_recommendation.upper():
-                    has_mismatch = True
-                    break
-        assert has_mismatch, f"Expected vote mismatch in {pt.issuer_name}"
+            if vr.management_recommendation and vr.management_recommendation.upper() == "AGAINST":
+                has_dissent = True
+                break
+        assert has_dissent, f"Expected a vote against management in {pt.issuer_name}"
+
+
+def test_proxy_votes_against_management_follows_form_field():
+    """managementRecommendation records whether the vote was for or against management (Form N-PX Item 1(l)).
+
+    In the KIM, LLC sample, BigCommerce (ABSTAIN, field AGAINST) and FREYR (AGAINST, field AGAINST)
+    are votes against management. SoundHound (3 YEARS, field FOR) followed management.
+    """
+    proxy_xml_path = SAMPLE_FILES_DIR / "KIM_LLC_proxy_votes.xml"
+    proxy_vote_table = ProxyVoteTableExtractor.from_file(proxy_xml_path).extract()
+    proxy_votes = ProxyVotes(proxy_tables=proxy_vote_table.proxy_tables)
+
+    dissent_names = sorted(pt.issuer_name for pt in proxy_votes.against_management().proxy_tables)
+    assert len(dissent_names) == 2
+    assert any("BIGCOMMERCE" in name.upper() for name in dissent_names)
+    assert any("FREYR" in name.upper() for name in dissent_names)
+    assert not any("SOUNDHOUND" in name.upper() for name in dissent_names)
 
 
 def test_proxy_votes_management_alignment_rate():
@@ -285,10 +301,9 @@ def test_proxy_votes_management_alignment_rate():
     # Rate should be between 0 and 1
     assert 0.0 <= alignment_rate <= 1.0
 
-    # KIM_LLC has mostly aligned votes (FOR when mgmt says FOR, etc.)
-    # But also some misalignment (ABSTAIN when mgmt says AGAINST)
-    # Rate should be high but not 100%
-    assert alignment_rate > 0.5  # More aligned than not
+    # KIM_LLC: 7 vote records with a FOR or AGAINST managementRecommendation, 5 of them FOR
+    # (the vote followed management). Rate should be high but not 100%.
+    assert alignment_rate == pytest.approx(5 / 7)
 
 
 def test_proxy_votes_management_alignment_rate_empty():
@@ -323,6 +338,11 @@ def test_proxy_votes_summary_by_category():
 
     # SAY-ON-PAY should be the primary category
     assert "SECTION 14A SAY-ON-PAY VOTES" in summary['category'].values
+
+    # 7 records: 5 with managementRecommendation FOR, 2 with AGAINST
+    row = summary[summary['category'] == "SECTION 14A SAY-ON-PAY VOTES"].iloc[0]
+    assert row['with_management'] == 5
+    assert row['against_management'] == 2
 
     # Check that vote counts are non-negative
     assert (summary['total_votes'] >= 0).all()
