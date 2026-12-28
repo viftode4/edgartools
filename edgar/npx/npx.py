@@ -179,8 +179,12 @@ class ProxyVotes:
     def against_management(self) -> 'ProxyVotes':
         """Filter to proxy tables where votes went against management recommendation.
 
-        Returns proxy tables containing at least one vote record where how_voted
-        differs from management_recommendation.
+        Form N-PX Item 1(l) defines managementRecommendation as whether the vote
+        was for or against management's recommendation, so a value of AGAINST
+        means the vote went against management, whatever how_voted says.
+
+        Returns proxy tables containing at least one vote record where
+        management_recommendation is AGAINST.
 
         Returns:
             ProxyVotes containing only matters with votes against management.
@@ -192,16 +196,10 @@ class ProxyVotes:
         filtered = []
         for pt in self.proxy_tables:
             for vr in pt.vote_records:
-                # Normalize for comparison (handle FOR vs FOR, AGAINST vs AGAINST, etc.)
-                how_voted = vr.how_voted.upper() if vr.how_voted else ""
                 mgmt_rec = vr.management_recommendation.upper() if vr.management_recommendation else ""
 
-                # Skip if either is empty or "NONE"
-                if not how_voted or not mgmt_rec or mgmt_rec == "NONE":
-                    continue
-
-                # Check for mismatch
-                if how_voted != mgmt_rec:
+                # The field records whether the vote was for or against management
+                if mgmt_rec == "AGAINST":
                     filtered.append(pt)
                     break  # Only need one dissenting vote to include this proxy table
 
@@ -223,15 +221,14 @@ class ProxyVotes:
 
         for pt in self.proxy_tables:
             for vr in pt.vote_records:
-                how_voted = vr.how_voted.upper() if vr.how_voted else ""
                 mgmt_rec = vr.management_recommendation.upper() if vr.management_recommendation else ""
 
-                # Skip if either is empty or management has no recommendation
-                if not how_voted or not mgmt_rec or mgmt_rec == "NONE":
+                # Skip records without a for/against value
+                if mgmt_rec not in ("FOR", "AGAINST"):
                     continue
 
                 total_count += 1
-                if how_voted == mgmt_rec:
+                if mgmt_rec == "FOR":
                     aligned_count += 1
 
         if total_count == 0:
@@ -293,11 +290,10 @@ class ProxyVotes:
                         stats['other_votes'] += 1
 
                     # Count management alignment
-                    if mgmt_rec and mgmt_rec != "NONE":
-                        if how_voted == mgmt_rec:
-                            stats['with_management'] += 1
-                        else:
-                            stats['against_management'] += 1
+                    if mgmt_rec == "FOR":
+                        stats['with_management'] += 1
+                    elif mgmt_rec == "AGAINST":
+                        stats['against_management'] += 1
 
         # Convert to DataFrame
         records = [
